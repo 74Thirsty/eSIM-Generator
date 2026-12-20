@@ -20,24 +20,23 @@ Quick Start
 
 Using .env
 Click Save .env Template to write a starter file, or create .env next to the script:
+
 DEFAULT_COUNT=25
 DEFAULT_REGION=Global/US
-
 TAC_IPHONE_15=
-
 TAC_IPHONE_16_PRO=
-
 TAC_GALAXY_S25=
-
 TAC_PIXEL_9_PRO=
 
 
  * DEFAULT_COUNT: Sets the initial spinbox count if between 1 and 5000.
+
  * DEFAULT_REGION: Applied when matching or adding TAC_* entries.
+   
  * TAC_<MODEL>: Any 8-digit value updates matching built-in models or adds a custom eSIM entry.
+
  * Keep .env out of version control (add .env to .gitignore).
-Using .dmv
-Click Load .DMV to load a plain-text device list (model | tac | region | esim):
+
 # model | tac | region | esim
 Apple iPhone 15 | 12345678 | US/Global | true
 Samsung Galaxy S25 | 87654321 | Global | esim
