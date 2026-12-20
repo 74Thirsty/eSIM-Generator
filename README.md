@@ -1,4 +1,7 @@
 # eSIM-Generator
+
+[![IMG-2447.png](https://i.postimg.cc/GmXrbPpS/IMG-2447.png)](https://postimg.cc/bZS4TtkQ)
+
 eSIM Test IMEI Generator (README)
 A Python tkinter desktop app that generates syntactically valid (Luhn-checked) 15-digit IMEI test fixtures using an eSIM-compatible device dropdown, verified 8-digit Type Allocation Codes (TACs), and optional .env or .dmv imports.
 > Important: The script generates the 6-digit serial and 1-digit Luhn check digit. It does not invent or verify GSMA TAC allocations, and it cannot provision devices, generate EIDs, or bypass carrier/EIR checks.
