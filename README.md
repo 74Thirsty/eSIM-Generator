@@ -21,13 +21,14 @@ Quick Start
 Using .env
 Click Save .env Template to write a starter file, or create .env next to the script:
 
+```text
 DEFAULT_COUNT=25
 DEFAULT_REGION=Global/US
 TAC_IPHONE_15=
 TAC_IPHONE_16_PRO=
 TAC_GALAXY_S25=
 TAC_PIXEL_9_PRO=
-
+```
 
  * DEFAULT_COUNT: Sets the initial spinbox count if between 1 and 5000.
 
@@ -37,10 +38,11 @@ TAC_PIXEL_9_PRO=
 
  * Keep .env out of version control (add .env to .gitignore).
 
-# model | tac | region | esim
-Apple iPhone 15 | 12345678 | US/Global | true
-Samsung Galaxy S25 | 87654321 | Global | esim
-Older Non-eSIM Phone | 11112222 | Global | false
+| model | tac | region | esim |
+|---|---|---|---|
+| Apple iPhone 15 | 12345678 | US/Global | true |
+| Samsung Galaxy S25 | 87654321 | Global | esim |
+| Older Non-eSIM Phone | 11112222 | Global | false |
 
  * Lines starting with # or // and blank lines are ignored.
  * Rows where the 4th field is false, 0, no, or off are skipped.
@@ -50,4 +52,14 @@ Generating & Exporting
  * Confirm or paste a verified 8-digit TAC (from lab inventory, *#06#, or your own exported TAC dataset).
  * Set Count (1–5000) and click Generate.
  * Use Copy IMEIs, Export CSV, Export JSON, or Clear.
+
+
+Plain Text / ASCII Bar
++----------+
+| ████████ |   <-- hi
++----------+
+
+```text
+your text here
+```
 
