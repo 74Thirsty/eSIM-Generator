@@ -198,7 +198,9 @@ class ImeiGuiApp(tk.Tk):
             return
 
         if "DEFAULT_COUNT" in env_vars and env_vars["DEFAULT_COUNT"].isdigit():
-            self.count_var.set(env_vars["DEFAULT_COUNT"])
+            count = int(env_vars["DEFAULT_COUNT"])
+            if 1 <= count <= 5000:
+                self.count_var.set(str(count))
 
         default_region = env_vars.get("DEFAULT_REGION") or None
         applied = 0
@@ -225,6 +227,8 @@ class ImeiGuiApp(tk.Tk):
             if not matched:
                 model_name = key[4:].replace("_", " ").title()
                 label = f"{model_name} (eSIM)"
+                if label in self.device_map and self.device_map[label]["tac"] != digits:
+                    label = f"{model_name} [{digits}] (eSIM)"
                 entry = {
                     "label": label,
                     "model": model_name,
@@ -232,11 +236,10 @@ class ImeiGuiApp(tk.Tk):
                     "esim": True,
                     "tac": digits,
                 }
-                self.devices.append(entry)
                 self.device_map[label] = entry
                 added_custom += 1
 
-        self.devices = [d for d in self.devices if d.get("esim") is True]
+        self.devices = [d for d in self.device_map.values() if d.get("esim") is True]
         self.combo["values"] = [str(d["label"]) for d in self.devices]
         self._sync_tac_field()
         self.status_var.set(
