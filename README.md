@@ -52,14 +52,3 @@ Generating & Exporting
  * Confirm or paste a verified 8-digit TAC (from lab inventory, *#06#, or your own exported TAC dataset).
  * Set Count (1–5000) and click Generate.
  * Use Copy IMEIs, Export CSV, Export JSON, or Clear.
-
-
-Plain Text / ASCII Bar
-+----------+
-| ████████ |   <-- hi
-+----------+
-
-```text
-your text here
-```
-
