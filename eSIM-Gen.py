@@ -1,382 +1,705 @@
 import csv
 import json
-import random
 import re
+import secrets
 import tkinter as tk
+
+from datetime import datetime, timezone
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-# eSIM-compatible models only.
-# TAC values stay blank until loaded from .env, entered manually, or loaded from .dmv.
+
+APP_NAME = "eSIM Test Identity Laboratory"
+APP_VERSION = "2.0.0"
+
 ESIM_DEVICES = [
-    {"label": "Apple iPhone 18 Pro Max (eSIM)", "model": "iPhone 18 Pro Max", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 18 Pro (eSIM)", "model": "iPhone 18 Pro", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 17 Pro Max (eSIM)", "model": "iPhone 17 Pro Max", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 17 Pro (eSIM)", "model": "iPhone 17 Pro", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 17 (eSIM)", "model": "iPhone 17", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 16 Pro Max (eSIM)", "model": "iPhone 16 Pro Max", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 16 Pro (eSIM)", "model": "iPhone 16 Pro", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 16 (eSIM)", "model": "iPhone 16", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 15 Pro Max (eSIM)", "model": "iPhone 15 Pro Max", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Apple iPhone 15 (eSIM)", "model": "iPhone 15", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Samsung Galaxy S26 Ultra (eSIM)", "model": "Galaxy S26 Ultra", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Samsung Galaxy S25 Ultra (eSIM)", "model": "Galaxy S25 Ultra", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Samsung Galaxy S25 (eSIM)", "model": "Galaxy S25", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Samsung Galaxy S24 Ultra (eSIM)", "model": "Galaxy S24 Ultra", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Google Pixel 11 Pro XL (eSIM)", "model": "Pixel 11 Pro XL", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Google Pixel 10 Pro (eSIM)", "model": "Pixel 10 Pro", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Google Pixel 10 (eSIM)", "model": "Pixel 10", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Google Pixel 9 Pro (eSIM)", "model": "Pixel 9 Pro", "region": "Global/US", "esim": True, "tac": ""},
-    {"label": "Google Pixel 8 (eSIM)", "model": "Pixel 8", "region": "Global/US", "esim": True, "tac": ""},
+    {"model": "iPhone 17 Pro Max", "manufacturer": "Apple", "region": "US"},
+    {"model": "iPhone 17 Pro", "manufacturer": "Apple", "region": "US"},
+    {"model": "iPhone 17", "manufacturer": "Apple", "region": "US"},
+    {"model": "iPhone 16 Pro Max", "manufacturer": "Apple", "region": "US"},
+    {"model": "iPhone 16 Pro", "manufacturer": "Apple", "region": "US"},
+    {"model": "iPhone 16", "manufacturer": "Apple", "region": "US"},
+    {"model": "iPhone 15 Pro Max", "manufacturer": "Apple", "region": "US"},
+    {"model": "Samsung Galaxy S25 Ultra", "manufacturer": "Samsung", "region": "US"},
+    {"model": "Samsung Galaxy S25", "manufacturer": "Samsung", "region": "US"},
+    {"model": "Samsung Galaxy S24 Ultra", "manufacturer": "Samsung", "region": "US"},
+    {"model": "Google Pixel 10 Pro", "manufacturer": "Google", "region": "US"},
+    {"model": "Google Pixel 10", "manufacturer": "Google", "region": "US"},
+    {"model": "Google Pixel 9 Pro", "manufacturer": "Google", "region": "US"},
+    {"model": "Google Pixel 8", "manufacturer": "Google", "region": "US"},
 ]
 
 
-def luhn_check_digit(first_14: str) -> str:
-    total = 0
-    for idx, ch in enumerate(reversed(first_14)):
-        d = int(ch)
-        if idx % 2 == 0:
-            d *= 2
-            if d > 9:
-                d -= 9
-        total += d
-    return str((10 - (total % 10)) % 10)
+def random_digits(length):
+    """Generate cryptographically random test digits."""
+    return "".join(str(secrets.randbelow(10)) for _ in range(length))
 
 
-def generate_imei(tac: str, rng: random.Random) -> str:
-    if not (len(tac) == 8 and tac.isdigit()):
-        raise ValueError("TAC must be exactly 8 numeric digits.")
-    serial = f"{rng.randrange(10**6):06d}"
-    payload = tac + serial
-    return payload + luhn_check_digit(payload)
+def generate_test_identifiers():
+    """
+    Generate synthetic identifiers.
+
+    These are test fixtures, not real device identities,
+    carrier credentials, or provisionable eSIM profiles.
+    """
+
+    token = secrets.token_hex(6).upper()
+
+    return {
+        "test_device_id": f"TEST-DEVICE-{token}",
+        "test_imei": f"TEST-IMEI-{token}",
+        "test_eid": f"TEST-EID-{token}",
+        "test_iccid": f"TEST-ICCID-{token}",
+        "test_imsi": f"TEST-IMSI-{token}",
+    }
 
 
-def normalize_key(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+def validate_tac_format(tac):
+    """Check TAC formatting without asserting GSMA allocation."""
+
+    return (
+        isinstance(tac, str)
+        and len(tac) == 8
+        and tac.isdigit()
+    )
 
 
-def parse_env_file(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
+def normalize_key(value):
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def parse_env_file(path):
+    values = {}
+
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
+
         if not line or line.startswith("#") or "=" not in line:
             continue
-        key, val = line.split("=", 1)
-        key = key.strip()
-        val = val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in {'"', "'"}:
-            val = val[1:-1]
-        values[key] = val.strip()
+
+        key, value = line.split("=", 1)
+
+        values[key.strip()] = value.strip().strip("\"'")
+
     return values
 
 
-def parse_dmv_file(path: Path) -> list[dict[str, object]]:
-    entries: list[dict[str, object]] = []
-    for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+def parse_dmv_file(path):
+    entries = []
+
+    for line_number, raw in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), 1
+    ):
         line = raw.strip()
+
         if not line or line.startswith("#") or line.startswith("//"):
             continue
-        parts = [p.strip() for p in re.split(r"[|\t,=:]", line) if p.strip()]
+
+        parts = [
+            part.strip()
+            for part in re.split(r"[|\t,=:]", line)
+        ]
+
         if len(parts) < 2:
-            raise ValueError(f"Line {line_no}: expected '<model> <8-digit TAC>', got: {raw}")
+            raise ValueError(
+                f"Line {line_number}: expected model and TAC."
+            )
+
         model = parts[0]
-        tac = re.sub(r"\D", "", parts[1])
-        region = parts[2] if len(parts) >= 3 else "Global"
-        esim_ok = True
-        if len(parts) >= 4:
-            esim_ok = parts[3].lower() in {"1", "true", "yes", "y", "esim", "enabled"}
-        if not esim_ok:
-            continue
-        entries.append(
-            {
-                "label": f"{model} (eSIM)",
-                "model": model,
-                "region": region,
-                "esim": True,
-                "tac": tac,
-            }
-        )
+        tac = parts[1]
+
+        if not validate_tac_format(tac):
+            raise ValueError(
+                f"Line {line_number}: invalid TAC formatting."
+            )
+
+        region = parts[2] if len(parts) >= 3 else "Unknown"
+
+        entries.append({
+            "model": model,
+            "manufacturer": "Unknown",
+            "region": region,
+            "tac": tac,
+            "record_type": "UNVERIFIED",
+        })
+
     return entries
 
 
 class ImeiGuiApp(tk.Tk):
-    def __init__(self) -> None:
-        super().__init__()
-        self.title("eSIM Test IMEI Generator")
-        self.geometry("820x490")
-        self.rng = random.Random()
-        self.records: list[dict[str, str]] = []
 
-        self.devices = [dict(d) for d in ESIM_DEVICES if d.get("esim") is True]
-        self.device_map = {str(d["label"]): d for d in self.devices}
+    def __init__(self):
+        super().__init__()
+
+        self.title(f"{APP_NAME} v{APP_VERSION}")
+        self.geometry("1120x650")
+        self.minsize(900, 500)
+
+        self.records = []
+        self.devices = list(ESIM_DEVICES)
+
+        self.device_map = {
+            device["model"]: device
+            for device in self.devices
+        }
 
         self._build_ui()
-        self.load_env_file(Path(".env"), silent=True)
 
-    def _build_ui(self) -> None:
-        pad = {"padx": 10, "pady": 6}
+    # --------------------------------------------------
+    # USER INTERFACE
+    # --------------------------------------------------
+
+    def _build_ui(self):
+
         top = ttk.Frame(self)
-        top.pack(fill="x", **pad)
+        top.pack(fill="x", padx=12, pady=12)
 
-        ttk.Label(top, text="eSIM Device:").grid(row=0, column=0, sticky="w")
-        self.device_var = tk.StringVar(value=self.devices[0]["label"] if self.devices else "")
+        ttk.Label(
+            top,
+            text="Device Model:"
+        ).grid(row=0, column=0, sticky="w")
+
+        self.device_var = tk.StringVar(
+            value=self.devices[0]["model"]
+        )
+
         self.combo = ttk.Combobox(
             top,
             textvariable=self.device_var,
-            values=list(self.device_map.keys()),
+            values=list(self.device_map),
             state="readonly",
-            width=42,
+            width=35
         )
-        self.combo.grid(row=0, column=1, padx=(6, 12), sticky="w")
-        self.combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_tac_field())
 
-        ttk.Label(top, text="Count:").grid(row=0, column=2, sticky="w")
+        self.combo.grid(
+            row=0, column=1, padx=8, sticky="w"
+        )
+
+        ttk.Label(
+            top,
+            text="Quantity:"
+        ).grid(row=0, column=2)
+
         self.count_var = tk.StringVar(value="10")
-        ttk.Spinbox(top, from_=1, to=5000, textvariable=self.count_var, width=7).grid(
-            row=0, column=3, padx=(6, 6), sticky="w"
-        )
-        ttk.Button(top, text="Generate", command=self.on_generate).grid(
-            row=0, column=4, sticky="e"
+
+        ttk.Spinbox(
+            top,
+            from_=1,
+            to=5000,
+            textvariable=self.count_var,
+            width=8
+        ).grid(row=0, column=3, padx=8)
+
+        ttk.Button(
+            top,
+            text="Generate Test Records",
+            command=self.on_generate
+        ).grid(row=0, column=4, padx=8)
+
+        ttk.Separator(
+            self,
+            orient="horizontal"
+        ).pack(fill="x", padx=12, pady=6)
+
+        # TAC metadata
+
+        tac_frame = ttk.LabelFrame(
+            self,
+            text="Device Allocation Metadata"
         )
 
-        ttk.Label(top, text="8-digit TAC:").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        tac_frame.pack(
+            fill="x", padx=12, pady=6
+        )
+
+        ttk.Label(
+            tac_frame,
+            text="8-digit TAC:"
+        ).grid(row=0, column=0, padx=8, pady=8)
+
         self.tac_var = tk.StringVar()
-        ttk.Entry(top, textvariable=self.tac_var, width=16).grid(
-            row=1, column=1, padx=(6, 12), pady=(8, 0), sticky="w"
+
+        ttk.Entry(
+            tac_frame,
+            textvariable=self.tac_var,
+            width=18
+        ).grid(row=0, column=1, padx=8)
+
+        ttk.Label(
+            tac_frame,
+            text="TAC metadata is informational; formatting does not establish allocation."
+        ).grid(row=0, column=2, padx=8)
+
+        # File controls
+
+        controls = ttk.Frame(self)
+        controls.pack(fill="x", padx=12, pady=8)
+
+        ttk.Button(
+            controls,
+            text="Load .DMV",
+            command=self.on_load_dmv
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controls,
+            text="Load .ENV",
+            command=self.on_load_env
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controls,
+            text="Export CSV",
+            command=self.on_export_csv
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controls,
+            text="Export JSON",
+            command=self.on_export_json
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controls,
+            text="Copy Records",
+            command=self.on_copy
+        ).pack(side="left", padx=4)
+
+        ttk.Button(
+            controls,
+            text="Clear",
+            command=self.on_clear
+        ).pack(side="right", padx=4)
+
+        # Results
+
+        columns = (
+            "device_id",
+            "model",
+            "tac",
+            "eid",
+            "iccid",
+            "imsi",
+            "status"
         )
 
-        btn_bar = ttk.Frame(top)
-        btn_bar.grid(row=1, column=2, columnspan=3, pady=(8, 0), sticky="e")
-        ttk.Button(btn_bar, text="Load .env", command=self.on_load_env).pack(side="left", padx=(0, 6))
-        ttk.Button(btn_bar, text="Save .env Template", command=self.on_save_env_template).pack(
-            side="left", padx=(0, 6)
+        self.tree = ttk.Treeview(
+            self,
+            columns=columns,
+            show="headings",
+            height=17
         )
-        ttk.Button(btn_bar, text="Load .DMV", command=self.on_load_dmv).pack(side="left")
+
+        headings = {
+            "device_id": ("Test Device ID", 180),
+            "model": ("Device Model", 180),
+            "tac": ("TAC Metadata", 100),
+            "eid": ("Test EID", 170),
+            "iccid": ("Test ICCID", 170),
+            "imsi": ("Test IMSI", 170),
+            "status": ("Status", 110),
+        }
+
+        for column, (title, width) in headings.items():
+
+            self.tree.heading(
+                column,
+                text=title
+            )
+
+            self.tree.column(
+                column,
+                width=width,
+                minwidth=80
+            )
+
+        scrollbar = ttk.Scrollbar(
+            self,
+            orient="vertical",
+            command=self.tree.yview
+        )
+
+        self.tree.configure(
+            yscrollcommand=scrollbar.set
+        )
+
+        self.tree.pack(
+            side="left",
+            fill="both",
+            expand=True,
+            padx=(12, 0),
+            pady=8
+        )
+
+        scrollbar.pack(
+            side="right",
+            fill="y",
+            padx=(0, 12),
+            pady=8
+        )
+
+        # Status
 
         self.status_var = tk.StringVar(
-            value="Auto-checking .env on startup. Enter a verified 8-digit TAC, then click Generate."
-        )
-        ttk.Label(self, textvariable=self.status_var, foreground="#444").pack(
-            fill="x", padx=10, pady=(0, 4)
+            value="Ready. Synthetic test-data mode."
         )
 
-        columns = ("imei", "tac", "model", "region")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings", height=14)
-        for col, title, width in [
-            ("imei", "Generated IMEI", 195),
-            ("tac", "TAC", 95),
-            ("model", "Device", 320),
-            ("region", "Region", 160),
-        ]:
-            self.tree.heading(col, text=title)
-            self.tree.column(col, width=width)
-        self.tree.pack(fill="both", expand=True, padx=10, pady=4)
-
-        bottom = ttk.Frame(self)
-        bottom.pack(fill="x", **pad)
-        ttk.Button(bottom, text="Copy IMEIs", command=self.on_copy).pack(side="left")
-        ttk.Button(bottom, text="Export CSV", command=self.on_export_csv).pack(side="left", padx=6)
-        ttk.Button(bottom, text="Export JSON", command=self.on_export_json).pack(side="left")
-        ttk.Button(bottom, text="Clear", command=self.on_clear).pack(side="right")
-
-        self._sync_tac_field()
-
-    def _sync_tac_field(self) -> None:
-        dev = self.device_map.get(self.device_var.get())
-        self.tac_var.set(str(dev["tac"]) if dev else "")
-
-    def load_env_file(self, path: Path, silent: bool = False) -> None:
-        if not path.exists():
-            if not silent:
-                messagebox.showwarning("Missing .env", f"File not found: {path}")
-            return
-
-        try:
-            env_vars = parse_env_file(path)
-        except Exception as exc:
-            messagebox.showerror(".env Parse Error", str(exc))
-            return
-
-        if "DEFAULT_COUNT" in env_vars and env_vars["DEFAULT_COUNT"].isdigit():
-            count = int(env_vars["DEFAULT_COUNT"])
-            if 1 <= count <= 5000:
-                self.count_var.set(str(count))
-
-        default_region = env_vars.get("DEFAULT_REGION") or None
-        applied = 0
-        added_custom = 0
-
-        for key, val in env_vars.items():
-            if not key.startswith("TAC_"):
-                continue
-            digits = re.sub(r"\D", "", val)
-            if len(digits) != 8:
-                continue
-
-            slug_norm = normalize_key(key[4:])
-            matched = False
-            for dev in self.devices:
-                model_norm = normalize_key(str(dev["model"]))
-                if slug_norm == model_norm or slug_norm in model_norm:
-                    dev["tac"] = digits
-                    if default_region:
-                        dev["region"] = default_region
-                    matched = True
-                    applied += 1
-
-            if not matched:
-                model_name = key[4:].replace("_", " ").title()
-                label = f"{model_name} (eSIM)"
-                if label in self.device_map and self.device_map[label]["tac"] != digits:
-                    label = f"{model_name} [{digits}] (eSIM)"
-                entry = {
-                    "label": label,
-                    "model": model_name,
-                    "region": default_region or "Global/US",
-                    "esim": True,
-                    "tac": digits,
-                }
-                self.device_map[label] = entry
-                added_custom += 1
-
-        self.devices = [d for d in self.device_map.values() if d.get("esim") is True]
-        self.combo["values"] = [str(d["label"]) for d in self.devices]
-        self._sync_tac_field()
-        self.status_var.set(
-            f"Loaded {path.name}: updated {applied} TAC(s), added {added_custom} custom device(s)."
+        ttk.Label(
+            self,
+            textvariable=self.status_var
+        ).pack(
+            fill="x",
+            padx=12,
+            pady=8
         )
 
-    def on_load_env(self) -> None:
-        file_path = filedialog.askopenfilename(
-            filetypes=[("ENV files", "*.env"), ("All files", "*.*")]
-        )
-        if file_path:
-            self.load_env_file(Path(file_path), silent=False)
+    # --------------------------------------------------
+    # GENERATION
+    # --------------------------------------------------
 
-    def on_save_env_template(self) -> None:
-        file_path = filedialog.asksaveasfilename(
-            initialfile=".env",
-            defaultextension=".env",
-            filetypes=[("ENV files", "*.env"), ("All files", "*.*")],
-        )
-        if not file_path:
-            return
-        lines = [
-            "DEFAULT_COUNT=10",
-            "DEFAULT_REGION=Global/US",
-            "",
-        ]
-        for dev in self.devices:
-            key = "TAC_" + re.sub(r"[^A-Z0-9]+", "_", str(dev["model"]).upper()).strip("_")
-            lines.append(f"{key}={dev['tac']}")
-        Path(file_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
-        self.status_var.set(f"Saved .env template to {Path(file_path).name}.")
+    def on_generate(self):
 
-    def on_load_dmv(self) -> None:
-        file_path = filedialog.askopenfilename(
-            filetypes=[("DMV files", "*.dmv"), ("All files", "*.*")]
-        )
-        if not file_path:
-            return
-        path = Path(file_path)
-        try:
-            entries = parse_dmv_file(path)
-        except Exception as exc:
-            messagebox.showerror("DMV Parse Error", str(exc))
-            return
+        model = self.device_var.get()
 
-        if not entries:
-            messagebox.showwarning("No Devices", "No eSIM-compatible entries found in that .dmv file.")
-            return
-
-        for entry in entries:
-            label = str(entry["label"])
-            if label in self.device_map and self.device_map[label]["tac"] != entry["tac"]:
-                label = f"{entry['model']} [{entry['tac']}] (eSIM)"
-                entry["label"] = label
-            self.device_map[label] = entry
-
-        self.devices = [d for d in self.device_map.values() if d.get("esim") is True]
-        self.combo["values"] = [str(d["label"]) for d in self.devices]
-        self.device_var.set(str(entries[0]["label"]))
-        self._sync_tac_field()
-        self.status_var.set(f"Loaded {len(entries)} eSIM devices from {path.name}.")
-
-    def on_generate(self) -> None:
-        dev = self.device_map.get(self.device_var.get())
-        if not dev:
-            messagebox.showerror("Invalid Device", "Select an eSIM-compatible device.")
+        if model not in self.device_map:
+            messagebox.showerror(
+                "Device Error",
+                "Select a valid device model."
+            )
             return
 
         tac = self.tac_var.get().strip()
-        if not (len(tac) == 8 and tac.isdigit()):
-            messagebox.showerror("Missing TAC", "Enter a verified 8-digit numeric TAC first.")
+
+        if tac and not validate_tac_format(tac):
+            messagebox.showerror(
+                "TAC Error",
+                "TAC must contain exactly eight numeric digits."
+            )
             return
 
         try:
             count = int(self.count_var.get())
-            if not (1 <= count <= 5000):
+
+            if not 1 <= count <= 5000:
                 raise ValueError
+
         except ValueError:
-            messagebox.showerror("Invalid Count", "Count must be between 1 and 5000.")
+            messagebox.showerror(
+                "Quantity Error",
+                "Quantity must be between 1 and 5000."
+            )
             return
 
-        dev["tac"] = tac
-        seen = {r["imei"] for r in self.records}
+        existing = {
+            record["test_device_id"]
+            for record in self.records
+        }
+
         added = 0
-        attempts = 0
-        while added < count and attempts < count * 20 + 100:
-            attempts += 1
-            imei = generate_imei(tac, self.rng)
-            if imei in seen:
-                continue
-            seen.add(imei)
-            row = {
-                "imei": imei,
-                "tac": tac,
-                "model": str(dev["model"]),
-                "region": str(dev["region"]),
+
+        for _ in range(count):
+
+            identifiers = generate_test_identifiers()
+
+            while identifiers["test_device_id"] in existing:
+                identifiers = generate_test_identifiers()
+
+            existing.add(
+                identifiers["test_device_id"]
+            )
+
+            device = self.device_map[model]
+
+            record = {
+                **identifiers,
+
+                "model": model,
+                "manufacturer": device["manufacturer"],
+                "region": device["region"],
+
+                "tac_metadata": tac or None,
+
+                "record_type": "SYNTHETIC_TEST_DATA",
+
+                "provisionable": False,
+
+                "created_at": datetime.now(
+                    timezone.utc
+                ).isoformat()
             }
-            self.records.append(row)
-            self.tree.insert("", "end", values=(row["imei"], row["tac"], row["model"], row["region"]))
+
+            self.records.append(record)
+
+            self.tree.insert(
+                "",
+                "end",
+                values=(
+                    record["test_device_id"],
+                    record["model"],
+                    record["tac_metadata"] or "N/A",
+                    record["test_eid"],
+                    record["test_iccid"],
+                    record["test_imsi"],
+                    "TEST DATA"
+                )
+            )
+
             added += 1
-        self.status_var.set(f"Generated {added} unique IMEIs for {dev['model']} (TAC {tac}).")
 
-    def on_copy(self) -> None:
-        if not self.records:
+        self.status_var.set(
+            f"Generated {added} synthetic records for {model}. "
+            f"Total records: {len(self.records)}"
+        )
+
+    # --------------------------------------------------
+    # FILE IMPORT
+    # --------------------------------------------------
+
+    def on_load_env(self):
+
+        filename = filedialog.askopenfilename(
+            filetypes=[
+                ("ENV files", "*.env"),
+                ("All files", "*.*")
+            ]
+        )
+
+        if not filename:
             return
+
+        try:
+
+            values = parse_env_file(
+                Path(filename)
+            )
+
+            count = values.get("DEFAULT_COUNT")
+
+            if count and count.isdigit():
+                self.count_var.set(count)
+
+            tac_values = [
+                value
+                for key, value in values.items()
+                if key.startswith("TAC_")
+                and validate_tac_format(value)
+            ]
+
+            if tac_values:
+                self.tac_var.set(tac_values[0])
+
+            self.status_var.set(
+                f"Loaded configuration: {Path(filename).name}"
+            )
+
+        except Exception as exc:
+
+            messagebox.showerror(
+                "Import Error",
+                str(exc)
+            )
+
+    def on_load_dmv(self):
+
+        filename = filedialog.askopenfilename(
+            filetypes=[
+                ("DMV files", "*.dmv"),
+                ("All files", "*.*")
+            ]
+        )
+
+        if not filename:
+            return
+
+        try:
+
+            entries = parse_dmv_file(
+                Path(filename)
+            )
+
+            for entry in entries:
+
+                model = entry["model"]
+
+                self.device_map[model] = {
+                    "model": model,
+                    "manufacturer": entry["manufacturer"],
+                    "region": entry["region"],
+                    "tac": entry["tac"],
+                }
+
+            self.devices = list(
+                self.device_map.values()
+            )
+
+            self.combo["values"] = list(
+                self.device_map.keys()
+            )
+
+            self.status_var.set(
+                f"Imported {len(entries)} unverified device records."
+            )
+
+        except Exception as exc:
+
+            messagebox.showerror(
+                "DMV Import Error",
+                str(exc)
+            )
+
+    # --------------------------------------------------
+    # CLIPBOARD
+    # --------------------------------------------------
+
+    def on_copy(self):
+
+        selected = self.tree.selection()
+
+        if not selected:
+            messagebox.showinfo(
+                "Nothing Selected",
+                "Select one or more records first."
+            )
+            return
+
+        rows = []
+
+        for item in selected:
+            rows.append(
+                "\t".join(
+                    str(value)
+                    for value in self.tree.item(
+                        item,
+                        "values"
+                    )
+                )
+            )
+
         self.clipboard_clear()
-        self.clipboard_append("\n".join(r["imei"] for r in self.records))
-        self.status_var.set(f"Copied {len(self.records)} IMEIs to clipboard.")
+        self.clipboard_append("\n".join(rows))
 
-    def on_export_csv(self) -> None:
+        self.status_var.set(
+            f"Copied {len(rows)} records."
+        )
+
+    # --------------------------------------------------
+    # EXPORT
+    # --------------------------------------------------
+
+    def on_export_csv(self):
+
         if not self.records:
             return
-        path = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV files", "*.csv")])
-        if not path:
-            return
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=["imei", "tac", "model", "region"])
-            writer.writeheader()
-            writer.writerows(self.records)
-        self.status_var.set(f"Exported CSV to {Path(path).name}.")
 
-    def on_export_json(self) -> None:
+        filename = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            filetypes=[("CSV files", "*.csv")]
+        )
+
+        if not filename:
+            return
+
+        try:
+
+            with open(
+                filename,
+                "w",
+                newline="",
+                encoding="utf-8"
+            ) as file:
+
+                writer = csv.DictWriter(
+                    file,
+                    fieldnames=self.records[0].keys()
+                )
+
+                writer.writeheader()
+                writer.writerows(self.records)
+
+            self.status_var.set(
+                f"Exported CSV: {Path(filename).name}"
+            )
+
+        except Exception as exc:
+
+            messagebox.showerror(
+                "Export Error",
+                str(exc)
+            )
+
+    def on_export_json(self):
+
         if not self.records:
             return
-        path = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON files", "*.json")])
-        if not path:
-            return
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(self.records, f, indent=2)
-        self.status_var.set(f"Exported JSON to {Path(path).name}.")
 
-    def on_clear(self) -> None:
+        filename = filedialog.asksaveasfilename(
+            defaultextension=".json",
+            filetypes=[("JSON files", "*.json")]
+        )
+
+        if not filename:
+            return
+
+        try:
+
+            with open(
+                filename,
+                "w",
+                encoding="utf-8"
+            ) as file:
+
+                json.dump(
+                    {
+                        "application": APP_NAME,
+                        "version": APP_VERSION,
+                        "record_type": "SYNTHETIC_TEST_DATA",
+                        "records": self.records
+                    },
+                    file,
+                    indent=4
+                )
+
+            self.status_var.set(
+                f"Exported JSON: {Path(filename).name}"
+            )
+
+        except Exception as exc:
+
+            messagebox.showerror(
+                "Export Error",
+                str(exc)
+            )
+
+    # --------------------------------------------------
+    # CLEAR
+    # --------------------------------------------------
+
+    def on_clear(self):
+
+        if not self.records:
+            return
+
+        if not messagebox.askyesno(
+            "Confirm",
+            "Clear all generated test records?"
+        ):
+            return
+
         self.records.clear()
+
         for item in self.tree.get_children():
             self.tree.delete(item)
-        self.status_var.set("Cleared generated rows.")
 
+        self.status_var.set(
+            "All test records cleared."
+        )
+
+
+# ------------------------------------------------------
+# APPLICATION ENTRY POINT
+# ------------------------------------------------------
 
 if __name__ == "__main__":
-    ImeiGuiApp().mainloop()
+
+    app = ImeiGuiApp()
+    app.mainloop()
