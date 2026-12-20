@@ -24,9 +24,13 @@ DEFAULT_COUNT=25
 DEFAULT_REGION=Global/US
 
 TAC_IPHONE_15=
+
 TAC_IPHONE_16_PRO=
+
 TAC_GALAXY_S25=
+
 TAC_PIXEL_9_PRO=
+
 
  * DEFAULT_COUNT: Sets the initial spinbox count if between 1 and 5000.
  * DEFAULT_REGION: Applied when matching or adding TAC_* entries.
